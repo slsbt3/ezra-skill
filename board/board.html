@@ -1757,7 +1757,9 @@ function pxWindowIn(x, y, w, h) {
   if (kind === 'cloudy' || kind === 'rain' || kind === 'storm' || kind === 'snow') s += cloud(ix + 1, iy + 1, night ? '#5A6478' : '#E8ECF2') + cloud(ix + 11, iy + 3, night ? '#4A5468' : '#D5DBE4');
   if (kind === 'rain' || kind === 'storm') s += [2, 7, 12, 17, 21].map((a, i) => `<rect x="${ix + a}" y="${iy + 5}" width="1" height="2" fill="#5AA9E6" style="animation:pxrain .8s linear infinite ${(i * .17).toFixed(2)}s"/>`).join('');
   if (kind === 'snow') s += [3, 8, 13, 18].map((a, i) => `<rect x="${ix + a}" y="${iy + 5}" width="1" height="1" fill="#FFFFFF" style="animation:pxrain 2.4s linear infinite ${(i * .5).toFixed(1)}s"/>`).join('');
-  if (kind === 'storm') s += `<rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" fill="#FFFFFF" style="animation:pxflash 5s infinite"/>`;
+  // The lightning flash is hidden (opacity 0) until its animation lights it. Without that, where animations are off (Windows
+  // without animations: prefers-reduced-motion), it covered the whole window in white (the owner, 29/11: "מה קרה לחלון בכפר").
+  if (kind === 'storm') s += `<rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" fill="#FFFFFF" opacity="0" style="animation:pxflash 5s infinite"/>`;
   if (kind === 'fog') s += `<rect x="${ix}" y="${iy + 3}" width="${iw}" height="${ih - 3}" fill="#E5E7EB" fill-opacity=".6"/>`;
   s += `<rect x="${mid}" y="${iy}" width="1" height="${ih}" fill="#6B4F3A"/>`;
   // The blinds: the slats (down as far as pxBlind says), their box above the window, and the cord with its handle on the side.
