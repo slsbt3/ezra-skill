@@ -182,7 +182,14 @@
   /* תצוגת משרד: אותם נתונים, מצוירים כמשרד בפיקסל ארט. הכפתור בשורת הרענון מחליף בינה לבין הכרטיסים. */
   .office { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
   .scene [data-act^="open:"], .scene [data-act="blinds"] { cursor: pointer; }
-  @keyframes pxrain { from { transform: translateY(0); opacity: 1; } to { transform: translateY(8px); opacity: .2; } }
+  /* The weather in the office window: each piece falls the window's height, --f (set on the piece). */
+  @keyframes pxrain { from { transform: translateY(0); opacity: 1; } to { transform: translateY(var(--f, 8px)); opacity: .3; } }
+  @keyframes pxsnow { 0% { transform: translate(0, 0); opacity: 1; } 25% { transform: translate(1px, calc(var(--f, 8px) * .25)); } 50% { transform: translate(0, calc(var(--f, 8px) * .5)); }
+    75% { transform: translate(-1px, calc(var(--f, 8px) * .75)); } 100% { transform: translate(0, var(--f, 8px)); opacity: .5; } }
+  @keyframes pxhail { 0% { transform: translateY(0); opacity: 1; } 80% { transform: translateY(var(--f, 8px)); } 88% { transform: translateY(calc(var(--f, 8px) - 2px)); }
+    100% { transform: translateY(var(--f, 8px)); opacity: 0; } }
+  @keyframes pxbolt { 0%, 92%, 96.5%, 100% { opacity: 0; } 92.8%, 95.5% { opacity: 1; } }
+  @keyframes pxfog { 0%, 100% { transform: translateX(-2px); opacity: .55; } 50% { transform: translateX(2px); opacity: .9; } }
   @keyframes pxflash { 0%, 92%, 96%, 100% { opacity: 0; } 94% { opacity: .7; } }
   /* Close-ups: the thing itself, big, over the office. */
   .closeup { position: absolute; inset: 6px; background: rgba(11, 10, 20, .7); display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 5; }
@@ -232,6 +239,14 @@
   .cu-worker .head h3 { margin: 0; }
   .cu-worker .em { font-size: 34px; line-height: 1; }
   .cu-worker .st { font-size: 14px; color: #6B5A44; }
+  /* Opens the worker's session in the Claude app (the owner, 29/11: "א"). */
+  /* On one line with the ✕ (.cu-x: top 8 px, 34 px high, 10 px from the end): the same top, height and corners, 8 px before it
+     (29/11: "עולה אחד על השני", then "מה עם יישור?"). The head keeps clear of both. */
+  .cu-worker .open { position: absolute; top: 8px; inset-inline-end: 52px; height: 34px; box-sizing: border-box; display: inline-flex;
+    align-items: center; padding: 0 14px; border-radius: 6px; border: 2px solid rgba(0, 0, 0, .25); background: var(--c); color: #fff;
+    font-size: 15px; font-weight: 700; line-height: 1; text-decoration: none; text-shadow: 0 1px 1px rgba(0, 0, 0, .35); white-space: nowrap; }
+  .cu-worker .head:has(.open) { padding-inline-end: 170px; }
+  .cu-worker .open:hover { filter: brightness(1.1); }
   .cu-worker .now { margin: 0; font-weight: 600; }
   .cu-worker .sec h4 { margin: 0 0 6px; font-size: 14px; color: #6B5A44; font-weight: 800; }
   .cu-worker .binder { display: flex; gap: 10px; align-items: stretch; background: #F1E7D2; border-radius: 4px; padding: 8px 10px 8px 8px; margin-bottom: 6px; }
@@ -345,7 +360,9 @@
     .feed li { grid-template-columns: 70px minmax(0, 1fr); }
     .feed .what { grid-column: 2; }
   }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  /* The weather in the office window moves also here (the owner, 29/11: "הגשם לא מונפש בחלון?"): this server runs Windows without
+     animations, which asks for reduced motion. */
+  @media (prefers-reduced-motion: reduce) { *:not(.pxwx) { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
@@ -1234,10 +1251,35 @@ function pxOuts(out, which) {
 // A standing binder in the session's color, with a white sticker that carries the worker's emoji.
 const pxBinder = (x, y, p, h = 8) => `<rect x="${x}" y="${y}" width="4" height="${h}" fill="${pxTie(p)}"/><rect x="${x}" y="${y}" width="4" height="1" fill="#000000" fill-opacity=".2"/>` +
   `<rect x="${x + .5}" y="${y + 2}" width="3" height="3" fill="#FFFFFF"/><text x="${x + 2}" y="${y + 4.4}" text-anchor="middle" font-size="2.3">${esc(p.emoji || '')}</text>`;
-// An open binder lying on the desk: two pages on a cover in the session's color; the sticker's emoji on the left page.
-const pxOpenBinder = (x, y, p) => `<rect x="${x}" y="${y}" width="8.6" height="5" fill="${pxTie(p)}"/><rect x="${x + .5}" y="${y + .5}" width="3.5" height="4" fill="#FFFFFF"/><rect x="${x + 4.6}" y="${y + .5}" width="3.5" height="4" fill="#FFFFFF"/>` +
-  `<rect x="${x + 4}" y="${y + 1}" width=".6" height="3" fill="#9AA3B5"/><rect x="${x + 5.1}" y="${y + 1.4}" width="2.5" height=".4" fill="#B8BDC8"/><rect x="${x + 5.1}" y="${y + 2.4}" width="2.5" height=".4" fill="#B8BDC8"/><rect x="${x + 5.1}" y="${y + 3.4}" width="1.7" height=".4" fill="#B8BDC8"/>` +
-  `<text x="${x + 2.25}" y="${y + 3.6}" text-anchor="middle" font-size="2.6">${esc(p.emoji || '')}</text>`;
+// The open binder on a desk, the task worked on now (the owner, 23/11: "אם הם עובדים על משימה למה אין קלסר?", then "כן, להגדיל";
+// it was 8.6×5 and lay half under the keyboard): a ring binder standing open towards the room, w wide and PX_OB_H high from its
+// foot y: the cover in the session's color around two white pages, the rings in the middle, the session's emoji on the left page
+// and lines of text on the right one.
+const PX_OB_H = 7.5;
+function pxOpenBinder(x, y, p, w = 10.6) {
+  const F = v => +v.toFixed(2), h = PX_OB_H, t = F(y - h), m = F(x + w / 2), pw = F(w / 2 - .95);
+  let s = `<rect x="${F(x)}" y="${t}" width="${w}" height="${h}" fill="${pxTie(p)}"/><rect x="${F(x)}" y="${F(y - .5)}" width="${w}" height=".5" fill="#000000" fill-opacity=".25"/>` +
+    `<rect x="${F(x + .6)}" y="${F(t + .6)}" width="${pw}" height="${F(h - 1.3)}" fill="#FFFFFF"/><rect x="${F(m + .35)}" y="${F(t + .6)}" width="${pw}" height="${F(h - 1.3)}" fill="#FFFFFF"/>` +
+    `<rect x="${F(m - .35)}" y="${F(t + .4)}" width=".7" height="${F(h - .9)}" fill="#8C93A6"/>`;
+  for (const k of [.22, .5, .78]) s += `<rect x="${F(m - 1.1)}" y="${F(t + h * k - .35)}" width="2.2" height=".7" rx=".35" fill="#D5DAE3" stroke="#5E6577" stroke-width=".25"/>`;
+  for (let k = 0; k < 4; k++) s += `<rect x="${F(m + 1.2)}" y="${F(t + 1.6 + k * 1.3)}" width="${F(k === 3 ? pw * .5 : pw - 1.5)}" height=".4" fill="#B8BDC8"/>`;
+  return s + `<text x="${F(x + .6 + pw / 2 - .35)}" y="${F(t + h / 2 + 1.2)}" text-anchor="middle" font-size="3.2">${esc(p.emoji || '')}</text>`;
+}
+// The "לא לאתחל" sign on a desk (the owner, 23/11: "שלט לא לאתחל צריך להיות כמו שלט שם על השולחן או קופה סגורה רק שיהיה כתוב לא
+// לאתחל", then "לא נראה כמו שלט משולש"; it was a small red block on the desk's front, without words): a triangular plate standing
+// on its foot y at the desk's front edge, its face leaning back (s to the right at the top), white in a red frame with the words
+// in red leaning with it, and its side, a dark red triangle, at its right end; with its little shadow.
+function pxNoRebootSign(x, y) {
+  const F = v => +v.toFixed(2), w = 12.4, h = 4.6, s = .9, k = s / h, P = a => a.map(p => F(p[0]) + ',' + F(p[1])).join(' ');
+  // A point of the face: u across it (0 to w), v up it (0 to h).
+  const at = (u, v) => [x + u + v * k, y - v];
+  return pxDrop(x, x + w + 2 * s, y, 0) +
+    `<polygon points="${P([[x + w, y], at(w, h), [x + w + 2 * s, y - 1.3]])}" fill="#7F1D1D"/>` +
+    `<polygon points="${P([at(0, 0), at(w, 0), at(w, h), at(0, h)])}" fill="#B91C1C"/>` +
+    `<polygon points="${P([at(.5, .8), at(w - .5, .8), at(w - .5, h - .5), at(.5, h - .5)])}" fill="#FFFFFF"/>` +
+    `<polygon points="${P([at(0, h - .35), at(w, h - .35), at(w, h), at(0, h)])}" fill="#7F1D1D"/>` +
+    `<text transform="translate(${F(x + w / 2)} ${F(y)}) skewX(${F(-Math.atan(k) * 180 / Math.PI)})" x="0" y="-1.5" text-anchor="middle" font-family="Heebo" font-size="2.35" font-weight="800" fill="#B91C1C">לא לאתחל</text>`;
+}
 
 // 14x22, a white shirt and a tie in currentColor. pxch looks ahead, pxcd looks down at the keyboard.
 const pxBody = (eyes, legs = true) => '<rect x="4" y="0" width="6" height="1" style="fill:var(--h)"/><rect x="3" y="1" width="8" height="2" style="fill:var(--h)"/>' +
@@ -1552,6 +1594,23 @@ function pxBubble(x, y, w, inner) {
 }
 const pxBubbleEmoji = (x, y, e) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="5.4">${esc(e || '•')}</text>`;
 
+// ---- Fixed places (the owner, 6/12: "מעכשיו מקום של עובד הוא קבוע אם - נכנס או יוצא עובד השולחנות לא זזים"). ----
+// Every worker has a place of its own, "seat" in projects.json (0 is the first desk: the first row, on the right). One who leaves
+// leaves its place empty, and one who comes takes a free place, so no other desk moves. The number of places is the highest seat in
+// projects.json plus one, archived workers included, so it only grows. Ezra writes a seat for each new worker (scripts\register.js);
+// a worker with no seat yet, or whose seat another one already holds, gets the lowest free place (by its order in projects.json).
+// The fixed desk above the punch clock ("desk": "punch") is not one of the places.
+let pxDeskSeen = {};   // id -> [dx, dy] of the last office drawn (for checks)
+function pxSeats(grid, all) {
+  const of = {}, taken = new Set(), ord = grid.slice().sort((a, b) => (a.i || 0) - (b.i || 0));
+  for (const r of ord) { const s = r.p.seat; if (Number.isInteger(s) && s >= 0 && !taken.has(s)) { of[r.p.id] = s; taken.add(s); } }
+  let k = 0;
+  for (const r of ord) if (!(r.p.id in of)) { while (taken.has(k)) k++; of[r.p.id] = k; taken.add(k); }
+  let n = 1; for (const s of taken) n = Math.max(n, s + 1);
+  for (const r of all || []) if (r && r.p && r.p.desk !== 'punch' && Number.isInteger(r.p.seat) && r.p.seat >= 0) n = Math.max(n, r.p.seat + 1);
+  return { of, n };
+}
+
 // ---- Fitting the office to the window: try 3 to 8 desks in a row and keep the one that shows the office biggest
 // without scrolling (width of the page, height of the window). On a tie, the wider one, so the sides are not left empty. ----
 // The choice stays as long as the window's size and the number of desks stay (the owner, 22/11: "כל פעם שמתעדכן הדף המשרד מקבל רוחב
@@ -1624,8 +1683,8 @@ function pxWeather() {
 }
 // WMO weather codes as kinds, and in words.
 const pxWxKind = code => code == null ? 'none' : code === 0 ? 'clear' : code <= 2 ? 'partly' : code === 3 ? 'cloudy' : code <= 48 ? 'fog'
-  : code <= 67 || (code >= 80 && code <= 82) ? 'rain' : code <= 77 || code === 85 || code === 86 ? 'snow' : code >= 95 ? 'storm' : 'cloudy';
-const PX_WX_HE = { clear: 'בהיר', partly: 'מעונן חלקית', cloudy: 'מעונן', fog: 'ערפל', rain: 'גשם', snow: 'שלג', storm: 'סופת רעמים', none: '' };
+  : code <= 67 || (code >= 80 && code <= 82) ? 'rain' : code <= 77 || code === 85 || code === 86 ? 'snow' : code === 96 || code === 99 ? 'hail' : code >= 95 ? 'storm' : 'cloudy';
+const PX_WX_HE = { clear: 'בהיר', partly: 'מעונן חלקית', cloudy: 'מעונן', fog: 'ערפל', rain: 'גשם', snow: 'שלג', storm: 'סופת רעמים', hail: 'סופת ברד', none: '' };
 // The blinds on the office window (the owner's request). pxBlind: 0 = up, 1 = down. A click lets them down, changes to the next city
 // (when there is more than one), and pulls them up again. The slats take the colour of the city (its "blinds" in CONFIG).
 let pxBlind = 0, pxBlindBusy = false;
@@ -1647,8 +1706,11 @@ const pxMix = (a, b, k) => { const A = /^#([0-9a-f]{6})$/i.exec(String(a)), B = 
   return '#' + [16, 8, 0].map(s => ch(s).toString(16).padStart(2, '0')).join(''); };
 function pxBlindPaint() {
   const g = document.querySelector('#pxo [data-act="blinds"]'); if (!g || !g.dataset.win) return;
-  const [x, y, w, h] = g.dataset.win.split(',').map(Number);
-  g.innerHTML = pxWindowIn(x, y, w, h);
+  const [x, y, w, h] = g.dataset.win.split(',').map(Number), c = pxCity(), city = c ? c.name : '', b = g.querySelector('.pxblinds');
+  // Only the blinds while the city is the same, so the weather behind them keeps moving (29/11: "מפסיק את הגשם"); the whole window
+  // when the city changed, which happens while the blinds are down and cover it.
+  if (b && g.dataset.city === city) { b.innerHTML = pxBlindsIn(x, y, w, h, c); return; }
+  g.innerHTML = pxWindowIn(x, y, w, h); g.dataset.city = city;
 }
 // Runs each(eased 0..1) on every frame for ms milliseconds, and draws the window after each.
 const pxFrames = (ms, each) => new Promise(res => {
@@ -1730,7 +1792,7 @@ function pxWindowIn(x, y, w, h) {
   const elev = c ? pxSunElev(c.lat, c.lon) : (t.h >= 7 && t.h < 18 ? 30 : t.h === 6 || t.h === 18 ? 2 : -20);
   const night = elev < -6, twi = elev >= -6 && elev < 2, low = elev >= 2 && elev < 10;
   let [top, bot] = night ? ['#0B1430', '#1A2A55'] : twi ? ['#3B2A5A', '#E7836A'] : low ? ['#F2A65A', '#FFD9A8'] : ['#6FC0F0', '#B5E3F7'];
-  if (!night && (kind === 'cloudy' || kind === 'rain' || kind === 'storm' || kind === 'fog')) [top, bot] = twi ? ['#4A4058', '#8A7280'] : ['#8C9AAB', '#B7C2CE'];
+  if (!night && (kind === 'cloudy' || kind === 'rain' || kind === 'storm' || kind === 'hail' || kind === 'snow' || kind === 'fog')) [top, bot] = twi ? ['#4A4058', '#8A7280'] : ['#8C9AAB', '#B7C2CE'];
   const ix = x + 1, iy = y + 1, iw = w - 2, ih = h - 2, mid = x + Math.floor(w / 2);
   let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#6B4F3A"/><rect x="${ix}" y="${iy}" width="${iw}" height="${Math.ceil(ih / 2)}" fill="${top}"/><rect x="${ix}" y="${iy + Math.ceil(ih / 2)}" width="${iw}" height="${Math.floor(ih / 2)}" fill="${bot}"/>`;
   if (night) {
@@ -1754,28 +1816,46 @@ function pxWindowIn(x, y, w, h) {
   s += `<rect x="${ix}" y="${iy + ih - 3}" width="${iw}" height="3" fill="${hill}"/><rect x="${ix + 2}" y="${iy + ih - 5}" width="8" height="2" fill="${hill}"/><rect x="${ix + 14}" y="${iy + ih - 6}" width="7" height="3" fill="${hill2}"/>`;
   const cloud = (cx, cy, col) => `<rect x="${cx}" y="${cy + 1}" width="8" height="2" fill="${col}"/><rect x="${cx + 2}" y="${cy}" width="4" height="1" fill="${col}"/>`;
   if (kind === 'partly') s += cloud(ix + 2, iy + 2, '#FFFFFF');
-  if (kind === 'cloudy' || kind === 'rain' || kind === 'storm' || kind === 'snow') s += cloud(ix + 1, iy + 1, night ? '#5A6478' : '#E8ECF2') + cloud(ix + 11, iy + 3, night ? '#4A5468' : '#D5DBE4');
-  if (kind === 'rain' || kind === 'storm') s += [2, 7, 12, 17, 21].map((a, i) => `<rect x="${ix + a}" y="${iy + 5}" width="1" height="2" fill="#5AA9E6" style="animation:pxrain .8s linear infinite ${(i * .17).toFixed(2)}s"/>`).join('');
-  if (kind === 'snow') s += [3, 8, 13, 18].map((a, i) => `<rect x="${ix + a}" y="${iy + 5}" width="1" height="1" fill="#FFFFFF" style="animation:pxrain 2.4s linear infinite ${(i * .5).toFixed(1)}s"/>`).join('');
-  // The lightning flash is hidden (opacity 0) until its animation lights it. Without that, where animations are off (Windows
-  // without animations: prefers-reduced-motion), it covered the whole window in white (the owner, 29/11: "מה קרה לחלון בכפר").
-  if (kind === 'storm') s += `<rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" fill="#FFFFFF" opacity="0" style="animation:pxflash 5s infinite"/>`;
-  if (kind === 'fog') s += `<rect x="${ix}" y="${iy + 3}" width="${iw}" height="${ih - 3}" fill="#E5E7EB" fill-opacity=".6"/>`;
+  // The weather moves (the owner, 29/11: "אפשר גשם ברקים שלג ברד וערפל יהיו מונפשים?"). Every moving piece has the class pxwx, so it
+  // moves also where animations are off. Rain, snow and hail fall the window's whole height (--f), each piece at its own place and
+  // time (a negative delay), so it reads as weather and not as a row. A storm flashes white with a bolt; a hail storm also has hail
+  // that bounces at the bottom; fog drifts in two bands.
+  if (kind === 'cloudy' || kind === 'rain' || kind === 'storm' || kind === 'hail' || kind === 'snow') s += cloud(ix + 1, iy + 1, night ? '#5A6478' : '#E8ECF2') + cloud(ix + 11, iy + 3, night ? '#4A5468' : '#D5DBE4');
+  const fall = (n, w, h, col, dur, anim, seed) => { let r = '';
+    for (let k = 0; k < n; k++) { const a = (k * 7 + seed) % Math.max(1, iw - w), y0 = 2 + (k * 5 + seed * 3) % 6, del = ((k * .37 + seed * .11) % 1) * dur;
+      r += `<rect class="pxwx" x="${ix + a}" y="${iy + y0}" width="${w}" height="${h}" fill="${col}" style="--f:${ih - y0 - h}px;animation:${anim} ${dur}s linear infinite -${del.toFixed(2)}s"/>`; }
+    return r; };
+  if (kind === 'rain' || kind === 'storm') s += fall(9, 1, 2, '#5AA9E6', .7, 'pxrain', 1);
+  if (kind === 'snow') s += fall(8, 1, 1, '#FFFFFF', 3.2, 'pxsnow', 2);
+  if (kind === 'hail') s += fall(5, 1, 2, '#5AA9E6', .7, 'pxrain', 3) + fall(7, 1, 1, '#F4FBFF', .5, 'pxhail', 4);
+  // The lightning flash is hidden (opacity 0) until its animation lights it (29/11: "מה קרה לחלון בכפר"); the bolt flashes with it.
+  if (kind === 'storm' || kind === 'hail') s += `<rect class="pxwx" x="${ix}" y="${iy}" width="${iw}" height="${ih}" fill="#FFFFFF" opacity="0" style="animation:pxflash 5s infinite"/>` +
+    `<polyline class="pxwx" points="${ix + 15},${iy + 5} ${ix + 12},${iy + 11} ${ix + 15},${iy + 11} ${ix + 11},${iy + Math.round(ih * .68)}" fill="none" stroke="#FFF3A6" stroke-width="1" opacity="0" style="animation:pxbolt 5s infinite"/>`;
+  if (kind === 'fog') s += `<rect x="${ix}" y="${iy + 3}" width="${iw}" height="${ih - 3}" fill="#E5E7EB" fill-opacity=".45"/>` +
+    `<rect class="pxwx" x="${ix + 2}" y="${iy + 6}" width="${iw - 4}" height="4" fill="#F1F3F6" fill-opacity=".85" style="animation:pxfog 7s ease-in-out infinite"/>` +
+    `<rect class="pxwx" x="${ix + 2}" y="${iy + Math.round(ih * .55)}" width="${iw - 4}" height="5" fill="#F1F3F6" fill-opacity=".75" style="animation:pxfog 9s ease-in-out infinite reverse -3s"/>`;
   s += `<rect x="${mid}" y="${iy}" width="1" height="${ih}" fill="#6B4F3A"/>`;
-  // The blinds: the slats (down as far as pxBlind says), their box above the window, and the cord with its handle on the side.
-  const col = pxBlindCol || c && c.blinds || PX_BLIND_DEF;
-  s += `<g class="pxslats" data-box="${ix},${iy},${iw},${ih}" data-col="${esc(col)}">${pxSlats(ix, iy, iw, ih, col, pxBlind)}</g>` +
-    `<rect x="${x - 1}" y="${y - 4}" width="${w + 2}" height="4" fill="${pxShade(col, .82)}"/><rect x="${x - 1}" y="${y - 4}" width="${w + 2}" height="1" fill="${col}"/>` +
-    `<rect x="${x - 1}" y="${y - 1}" width="${w + 2}" height="1" fill="${pxShade(col, .55)}"/>` +
-    `<rect x="${x + w}" y="${y}" width="1" height="12" fill="#9A938A"/><rect x="${x + w - 1}" y="${y + 12}" width="3" height="2" fill="${pxShade(col, .65)}"/>`;
+  s += `<g class="pxblinds">${pxBlindsIn(x, y, w, h, c)}</g>`;
   const hh = String(t.h).padStart(2, '0') + ':' + String(t.m).padStart(2, '0');
   const l = pxCities(), next = l.length > 1 ? l[(l.indexOf(c) + 1) % l.length] : null;
   const tip = (c ? c.name + ' · ' : '') + hh + (wx ? ' · ' + Math.round(wx.t) + '° · ' + PX_WX_HE[kind] : c ? '' : '\nאין עיר ב־CONFIG: האור לפי השעה במחשב') +
     '\nלחיצה: התריס נסגר ונפתח' + (next ? ' ב' + next.name : '');
   return `<title>${esc('החלון\n' + tip)}</title>${s}`;
 }
-// The window, with its place (data-win), so that the blinds can draw it again on its own.
-function pxWindow(x, y, w, h) { return `<g class="who" data-act="blinds" data-win="${x},${y},${w},${h}">${pxWindowIn(x, y, w, h)}</g>`; }
+// The blinds: the slats (down as far as pxBlind says), their box above the window, and the cord with its handle on the side.
+function pxBlindsIn(x, y, w, h, c) {
+  const ix = x + 1, iy = y + 1, iw = w - 2, ih = h - 2, col = pxBlindCol || c && c.blinds || PX_BLIND_DEF;
+  return pxSlats(ix, iy, iw, ih, col, pxBlind) +
+    `<rect x="${x - 1}" y="${y - 4}" width="${w + 2}" height="4" fill="${pxShade(col, .82)}"/><rect x="${x - 1}" y="${y - 4}" width="${w + 2}" height="1" fill="${col}"/>` +
+    `<rect x="${x - 1}" y="${y - 1}" width="${w + 2}" height="1" fill="${pxShade(col, .55)}"/>` +
+    `<rect x="${x + w}" y="${y}" width="1" height="12" fill="#9A938A"/><rect x="${x + w - 1}" y="${y + 12}" width="3" height="2" fill="${pxShade(col, .65)}"/>`;
+}
+// A light colour (lime, yellow): dark text on it, not white (the "פתח שיחה" button, 29/11).
+const pxLight = h => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h)); if (!m) return false; const n = parseInt(m[1], 16);
+  return (.299 * (n >> 16 & 255) + .587 * (n >> 8 & 255) + .114 * (n & 255)) / 255 > .62; };
+// The window, with its place (data-win) and its city (data-city), so that the blinds can draw it again on their own.
+function pxWindow(x, y, w, h) { const c = pxCity();
+  return `<g class="who" data-act="blinds" data-win="${x},${y},${w},${h}" data-city="${esc(c ? c.name : '')}">${pxWindowIn(x, y, w, h)}</g>`; }
 // A tiny pixel font (3x5) for the digital clock: digits, ":" and "/". Each lit pixel is one square, like everything in the office.
 const PX_FONT = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001001001001', 8: '111101111101111', 9: '111101111001111', '/': '001001010100100' };
 function pxPixText(str, x, y, s, color) {
@@ -1911,8 +1991,14 @@ function pxShelf(x, y0, done, put) {
 // binder in a pile, each a little off the one under it, and now and then one turned a little: a mess. Up to 9 in a pile: the first
 // pile on the desk's left wing (a desk is 36 long since 22/11, was 30), the second in front of the screen, the third in the middle.
 const PX_PILE = 9, PX_DESK_EXT = 6;
-function pxPileAt(dx, dy, i, key, fixed) {
+function pxPileAt(dx, dy, i, key, fixed, ob) {
   const h = pxHash(key), pile = Math.min(2, Math.floor(i / PX_PILE)), j = i - pile * PX_PILE;
+  // While a binder lies open (ob), the first pile stands at the back of the desk's left wing, on the desk, and the open binder in
+  // front of it covers its lower right corner (the owner, 23/11: "לא טוב איך ערימה מעל הקלסר - זה לא הגיוני"). On the fixed desk,
+  // which has no wing, the first pile then lies in front of the screen.
+  const rot = h % 3 === 0 ? ((h >> 3) % 2 ? 8 : -8) : 0;
+  if (ob && pile === 0) return fixed ? { x: +(dx + 20.5 + ((h % 9) - 4) * .45).toFixed(2), y: +(dy + 4.2 - j * 2).toFixed(1), rot, pile } :
+    { x: +(dx - 5.9 + ((h % 9) - 4) * .08).toFixed(2), y: +(dy - .6 - j * 2).toFixed(1), rot, pile };
   const X = fixed ? [dx + .4, dx + 20.5, dx + 11] : [dx - 5.6, dx + 20.5, dx + 11.5];
   return { x: +(X[pile] + ((h % 9) - 4) * .45).toFixed(2), y: +(dy + 4.2 - j * 2).toFixed(1), rot: h % 3 === 0 ? ((h >> 3) % 2 ? 8 : -8) : 0, pile };
 }
@@ -2098,7 +2184,11 @@ function pxCloseup(kind, c) {
     const list = a => a.length ? `<ul>${a.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
     const tlist = a => a.length ? `<ul>${a.map(t => `<li data-act="open:task:${esc(pxTaskKey(r.p, t))}" style="cursor:pointer;text-decoration:underline dotted" title="לחיצה: דף המשימה">${esc(t)}</li>`).join('')}</ul>` : '';
     cls = 'cu-worker';
-    body = `<div class="head" style="--c:${esc(col)}"><span class="em">${esc(r.p.emoji || '')}</span><div><h3>${esc(r.p.name)}</h3><div class="st">${esc(st)}${s.updatedAt ? ' · עודכן ' + esc(stamp(s.updatedAt)) : ''}</div></div></div>` +
+    body = `<div class="head" style="--c:${esc(col)}"><span class="em">${esc(r.p.emoji || '')}</span><div><h3>${esc(r.p.name)}</h3><div class="st">${esc(st)}${s.updatedAt ? ' · עודכן ' + esc(stamp(s.updatedAt)) : ''}</div></div>` +
+      // The session's link ("link" in projects.json): claude.ai/code/<session> for a Remote Control worker on another computer, or
+      // claude.ai/code, the list of sessions, for one on the server (the owner opens the board on his own computer, 29/11: "אבל הדף
+      // של עזרא רץ מהמחשב שלי"; a claude:// link opens the app of the computer the board is open on). In a new tab.
+      (lk => /^https:\/\/claude\.ai\//.test(lk) ? `<a class="open" href="${esc(lk)}" target="_blank" rel="noopener"${pxLight(col) ? ' style="color:#1F1A14;text-shadow:none"' : ''} title="${esc(/\/code\/session_/.test(lk) ? 'פותח את השיחה של ' + r.p.name + ' ב־claude.ai' : 'פותח את רשימת השיחות ב־claude.ai. השיחה: ' + r.p.name)}">פתח שיחה ↗</a>` : '')(String(r.p.link || '')) + `</div>` +
       (s.now ? `<p class="now">${esc(String(s.now))}</p>` : '') +
       sec('מחכה לך', guy.length ? guy.map(t => `<div class="binder"><span class="spine" style="background:${esc(col)}"></span><div class="what">${esc(t)}</div></div>`).join('') : '') +
       sec('מסמכים על השולחן', (d => d.length ? `<ul>${d.map(t => `<li><a href="${esc(t.url || pxFileHref(t.path))}" target="_blank" rel="noopener">${esc(t.name)}</a></li>`).join('')}</ul>` : '')(pxDeskDocs(r))) +
@@ -2205,7 +2295,7 @@ function pxCloseup(kind, c) {
     cls = 'cu-help';
     body = `<h3>מה כל דבר במשרד אומר</h3><ul>` + [
       ['עובד ליד השולחן ומקליד', 'עובד עכשיו'], ['על כיסאות ההמתנה ליד החדר שלך', 'מחכה לך'], ['בפינת הקפה', 'לא עובד עכשיו. שעון חול: ממתין, כלומר מחכה למשהו אחר ולא לך. ✓: סיים. כשאין כיסא פנוי, עומדים בזוגות ומדברים'],
-      ['המגש על השולחן שלך', 'קלסר לכל שאלה שמחכה לך. לחיצה על השולחן פותחת את המגש, ולחיצה על שאלה פותחת אותה עם כפתורי תשובה. התשובה נשמרת בתיקייה של עזרא, והוא מעביר אותה לעובד תוך 30 דקות. אישור להתקין, למחוק או לאתחל נשאר בשיחה של העובד'], ['קלסר, בצבע של העובד', 'משימה. פתוח לפני העובד: עובדים עליה עכשיו. בערימה על השולחן: פתוחה, עד שהיא נגמרת. במגש שלך: מחכה לך. בספרייה: נגמרה. כשהמקום של משימה משתנה, קלסר קטן עף לשם'], ['תיקייה על שולחן', 'מסמכים שהעובד הכין לך, עם קישורים. נשארים עד שתבקש ממנו להעיף'], ['טלפון אדום מתנדנד', 'משהו חשוב, כמו "לא לאתחל"'], 
+      ['המגש על השולחן שלך', 'קלסר לכל שאלה שמחכה לך. לחיצה על השולחן פותחת את המגש, ולחיצה על שאלה פותחת אותה עם כפתורי תשובה. התשובה נשמרת בתיקייה של עזרא, והוא מעביר אותה לעובד תוך 30 דקות. אישור להתקין, למחוק או לאתחל נשאר בשיחה של העובד'], ['קלסר, בצבע של העובד', 'משימה. פתוח על השולחן: עובדים עליה עכשיו. בערימה על השולחן: פתוחה, עד שהיא נגמרת. במגש שלך: מחכה לך. בספרייה: נגמרה. כשהמקום של משימה משתנה, קלסר קטן עף לשם'], ['תיקייה על שולחן', 'מסמכים שהעובד הכין לך, עם קישורים. נשארים עד שתבקש ממנו להעיף'], ['טלפון אדום מתנדנד', 'משהו חשוב, כמו "לא לאתחל"'], 
       ['פתק על לוח השעם', 'דבר שנדחה, בצבע של העובד: נייר בגוון בהיר של הצבע שלו, ופס בצבע עצמו למעלה'], ['שעון היום בחדר שלך', 'שעון של 24 שעות: השעות הקבועות שלך בצבע על השעון, נקודה בצבע של העובד לכל דבר שנקבע להיום, ומחוג של עכשיו. השלט מתחת: מה בתוקף עכשיו. לחיצה: היום'], ['הספרייה בחדר שלך', 'רק מה שנגמר היום ואתמול: קלסר עם ✓ לכל משימה. פינה כחולה: יש מה לראות. נקודה אדומה: עוד לא קראת. לחיצה על קלסר: המשימה. על הספרייה: הרשימה'], ['הארון', 'קבצים משותפים; אדום כשיש התנגשות'], ['תאי הדואר ומעטפה כחולה', 'בקשה בין עובדים. על המעטפה הסמל של מי ששלח, והפס בצבע של מי שהיא בשבילו. צהובה: לא זזה יומיים'],
       ['הטלוויזיה', 'העדכונים האחרונים'], ['קנקן קפה / קנקן תה', 'יום / שבוע: מה שנשאר מהחלק של היום / מהמכסה השבועית'], ['כוסות וקאפקייק על השולחן של עובד', { html: pxEffortTable() }], ['החלון והשעון הדיגיטלי', 'מזג האוויר, השעה והתאריך בעיר שלך'], ['מפת המשרד', 'המקרא הזה'], ['שעון הנוכחות', 'כמה כל עובד עבד היום'], ['המעלית', 'המחסן של הארכיון. עובד חדש יוצא ממנה עם קרטון, והקרטון נפתח לשולחן שלו. מי שעובר לארכיון מקפל את השולחן לקרטון ונכנס איתו אליה. עזרא מלווה אותם'], ['צלילים', 'לכל אירוע צליל: מתיישב לעבוד (הקלדה), הולך לקפה (כוסות), מתיישב על הספסל (כיסא), משהו חדש מחכה לך (צליל), קלסר עף (משב), משימה נגמרה (שלושה צלילים עולים), בקשה בין עובדים (נייר), פתק חדש על לוח השעם (נעץ), הטלפון האדום (צלצול), עזרא דופק בדלת (דפיקות), הגיעה שעה שנקבעה להיום (פעמון), המעלית (צלצול) ומי שעובר לארכיון (חצוצרה עצובה). הכפתור למעלה מכבה ומדליק']
     ].map(([a, b]) => typeof b === 'string' ? `<li><b>${esc(a)}</b>: ${esc(b)}</li>` : `<li><b>${esc(a)}</b>: רמת המאמץ של השיחה שלו<div class="efft">${b.html}</div></li>`).join('') + `</ul>` +
@@ -2273,23 +2363,25 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
   // The office fits the window: the number of desks in a row is the one that shows the office biggest without scrolling.
   // The owner's room, the waiting chairs, the cabinet and the lift stay at the right end, moved by RX.
   // A worker whose projects.json row says "desk": "punch" has a fixed desk of its own, above the punch clock (the owner, 17/11:
-  // "יהיה לו שולחן קבוע מעל השעון נוכחות"). Only one such desk; the others fill the rows as before.
+  // "יהיה לו שולחן קבוע מעל השעון נוכחות"). Only one such desk; each of the others has its own fixed place (pxSeats).
   // One who is leaving for the archive keeps its place until its desk is folded and it is in the lift, so no desk moves under it.
   const ghosts = Object.values(pxLeaving).map(g => g.row || (g.row = { p: g.p, i: g.i, ghost: true }));
   const slots = ghosts.length ? workers.concat(ghosts).sort((a, b) => (a.i || 0) - (b.i || 0)) : workers;
   const fixedR = slots.find(r => r.p && r.p.desk === 'punch'), grid = slots.filter(r => r !== fixedR);
-  const fit = pxFit(grid.length, !!fixedR), COLS = fit.c, W = fit.W, RX = W - 240, ROWS = Math.max(1, Math.ceil(grid.length / COLS));
+  // The places are fixed (pxSeats): the office is laid out for all the places, empty ones too.
+  const seats = pxSeats(grid, (last && last.rows) || slots), NS = seats.n;
+  const fit = pxFit(NS, !!fixedR), COLS = fit.c, W = fit.W, RX = W - 240, ROWS = Math.max(1, Math.ceil(NS / COLS));
   // One row of 4 or more desks is set in a zigzag: every other desk a little lower, so it is not one long line.
   // The coffee corner (K) starts right under the desks; the right side needs at least 140 high.
   const ZIG = ROWS === 1 && COLS >= 4 ? 18 : 0, K = ROWS * 52 + 64 + ZIG, H = Math.max(K + 54, fixedR ? 218 : 170);
-  // Another layout (the window's size, or one worker more or less) moves the desks: a box still opening shows its desk at once.
-  const layout = W + 'x' + H + ':' + COLS + ':' + grid.length;
+  // Another layout (the window's size, or more places) moves the desks: a box still opening shows its desk at once.
+  const layout = W + 'x' + H + ':' + COLS + ':' + NS;
   if (pxLayout && pxLayout !== layout) pxBox = {};
   pxLayout = layout;
   // Where a worker's desk is. The fixed one stands above the punch clock (drawn at RX + 186, H - 32), a little away from it (the
   // owner, 17/11: "תזיז קצת את השולחן שלך למעלה"), with its aisle on its left, so its walks do not pass in front of the cabinet.
   const deskAt = r => { if (r === fixedR) return { dx: RX + 185, dy: H - 74, ax: RX + 182 };
-    const k = grid.indexOf(r), c = k % COLS, row = Math.floor(k / COLS), dx = 8 + (COLS - 1 - c) * 54;
+    const k = seats.of[r.p.id], c = k % COLS, row = Math.floor(k / COLS), dx = 8 + (COLS - 1 - c) * 54;
     return { dx, dy: 70 + row * 52 + (c % 2 ? ZIG : 0), ax: dx + 33 }; };
   const pos = {}, spot = {}, names = {};
   let back = '', front = '', fly = '', kit = '';
@@ -2545,8 +2637,10 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
       if (w1) ppl.push(...pxWalkerLegs(g.p, w1)); }
     ppl.push(...pxWalkerLegs(g.p, g.m, true));
   }
+  pxDeskSeen = {};
   workers.forEach(r => {
     const { dx, dy } = deskAt(r), id = r.p.id, fixed = r === fixedR, ext = fixed ? 0 : PX_DESK_EXT;
+    pxDeskSeen[id] = [dx, dy];
     // spot: where Ezra stands when he comes to this worker: in the aisle beside the desk, above the name tags.
     pos[id] = { x: dx + 15, y: dy - 8 }; spot[id] = { x: dx + 31, y: dy - 10 }; names[id] = r.p.name;
     const st = pxState(r), atDesk = st === 'work' || st === 'workwait', nails = id === nailsId, l = pxLook(r.p);
@@ -2564,28 +2658,32 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
     // in piles, the oldest at the bottom, so a new one lands on top and the others stay where they are. Things that wait for the
     // owner are in his tray; finished ones go to the library.
     const tk = pxTasks(r), cur = atDesk ? tk.desk.slice(0, 1) : [], pile = (atDesk ? tk.desk.slice(1) : tk.desk).concat(tk.shelf.slice().reverse());
-    if (cur.length) b += pxShowFrom(back2, put(pxTaskKey(r.p, cur[0]), 'desk', dx + .4, dy + .5, r.p, pxDrop(dx + .4, dx + 9, dy + 5.5, 5) + pxOpenBinder(dx + .4, dy + .5, r.p), { land: back2 }));
+    // The open binder stands on the desk, just left of the keyboard, so nothing covers it (on the fixed desk, which has no wing, a
+    // narrower one at its left end); while it is there, the first pile stands behind it and to its left (pxPileAt).
+    const ob = cur.length ? { x0: fixed ? dx + .3 : dx - 3, w: fixed ? 9 : 10, foot: dy + 5.9 } : null;
+    if (ob) ob.top = +(ob.foot - PX_OB_H).toFixed(2);
     const piles = [];
-    pile.forEach((tx, i) => { const key = pxTaskKey(r.p, tx), P = pxPileAt(dx, dy, i, key, fixed);
+    pile.forEach((tx, i) => { const key = pxTaskKey(r.p, tx), P = pxPileAt(dx, dy, i, key, fixed, ob);
       b += put(key, 'desk', P.x, P.y, r.p, pxLying(P.x, P.y, r.p, P.rot), { land: bx ? +(bx.tDesk + 1).toFixed(2) : null });
       const q = piles[P.pile] || (piles[P.pile] = { x0: P.x, x1: P.x + 8.4, top: P.y });
       q.x0 = Math.min(q.x0, P.x); q.x1 = Math.max(q.x1, P.x + 8.4); q.top = Math.min(q.top, P.y); });
+    if (ob) b += pxShowFrom(back2, put(pxTaskKey(r.p, cur[0]), 'desk', ob.x0, ob.top, r.p, pxDrop(ob.x0, ob.x0 + ob.w, ob.foot, PX_OB_H) + pxOpenBinder(ob.x0, ob.foot, r.p, ob.w), { land: back2 }));
     if (atDesk) b += pxShowFrom(back2, pxKeys(dx + 7, dy - 1, l.skin));
     if (st !== 'none') b += pxShowFrom(back2, pxEffort(dx, dy, r.s));
-    if (r.s && r.s.noReboot && Date.parse(r.s.noReboot.until) > Date.now()) b += `<rect x="${dx + 14}" y="${dy + 7}" width="6" height="4" fill="#B91C1C"/><rect x="${dx + 15}" y="${dy + 8}" width="4" height="1" fill="#FFFFFF"/>`;
+    if (pxLive(r)) b += pxNoRebootSign(dx + 1.6, dy + 6.6);
     if (st === 'none') b += pxShowFrom(back2, `<text x="${dx + 13}" y="${dy - 1}" font-family="Heebo" font-size="6" font-weight="800" fill="#8C8C97" text-anchor="middle">?</text>`);
     if (nails) b += pxShowFrom(backN, pxNailsHands(dx, dy));
     const lbl = r.bad ? 'קובץ פגום' : nails ? (st === 'done' ? 'סיימה, עושה ציפורניים' : 'ממתינה, עושה ציפורניים') : (r.p.figure === 'bina' ? PX_LABEL_F : PX_LABEL)[st];
     f += pxTag(dx + 15, dy + 19, r, lbl, PX_COLOR[st]);
     // A click anywhere on the desk (the worker at it, the screen or the name) opens the worker's window; on a pile, the tasks on the
-    // desk; on the folder, the documents.
+    // desk; on the folder, the documents. While the binder is open, the folder stands behind it, from its top up.
     f += `<g class="who" data-act="open:w:${esc(id)}"><title>${esc(pxTip(r) + '\nלחיצה: החלון של ' + r.p.name)}</title><rect x="${dx - ext}" y="${dy - 18}" width="${30 + ext}" height="45" fill="transparent"/></g>`;
     const all = cur.concat(pile.slice().reverse());
     if (all.length) f += `<g class="who" data-act="open:lib:${esc(id)}"><title>${esc((all.length === 1 ? 'משימה אחת על השולחן' : all.length + ' משימות על השולחן') + ':\n' + all.slice(0, 8).map(t => '· ' + t.slice(0, 80)).join('\n') + (all.length > 8 ? '\n…' : '') + '\nלחיצה: המשימות של ' + r.p.name)}</title>` +
-      (cur.length ? `<rect x="${dx}" y="${dy}" width="9.4" height="6" fill="transparent"/>` : '') +
+      (ob ? `<rect x="${ob.x0}" y="${ob.top}" width="${ob.w}" height="${PX_OB_H + .5}" fill="transparent"/>` : '') +
       piles.filter(Boolean).map(q => `<rect x="${+(q.x0 - .5).toFixed(2)}" y="${+(q.top - 1).toFixed(2)}" width="${+(q.x1 - q.x0 + 1).toFixed(2)}" height="${+(dy + 7 - q.top).toFixed(2)}" fill="transparent"/>`).join('') + `</g>`;
     const docs = pxDeskDocs(r);
-    if (docs.length) f += `<g class="who" data-act="open:docs:${esc(id)}"><title>${esc((docs.length === 1 ? 'מסמך על השולחן' : docs.length + ' מסמכים על השולחן') + ':\n' + docs.slice(0, 8).map(t => '· ' + t.name).join('\n') + '\nלחיצה: לפתוח')}</title>${pxDrop(dx - ext + .5, dx - ext + 5.5, dy + 1, 7) + pxDocsFolder(dx - ext + .5, dy - 7, docs.length)}</g>`;
+    if (docs.length) f += `<g class="who" data-act="open:docs:${esc(id)}"><title>${esc((docs.length === 1 ? 'מסמך על השולחן' : docs.length + ' מסמכים על השולחן') + ':\n' + docs.slice(0, 8).map(t => '· ' + t.name).join('\n') + '\nלחיצה: לפתוח')}</title>${ob ? pxDocsFolder(dx - ext + .5, ob.top - 8, docs.length) : pxDrop(dx - ext + .5, dx - ext + 5.5, dy + 1, 7) + pxDocsFolder(dx - ext + .5, dy - 7, docs.length)}</g>`;
     back += bx ? pxShowFrom(bx.tDesk, b) : b;
     front += bx ? pxShowFrom(bx.tDesk, f) : f;
     if (bx) {
@@ -3145,13 +3243,14 @@ function pxDing() {
 // binder flies (a whoosh) and a task is done (three rising notes); a new request between workers (paper), a new note on the cork
 // board (a pin), the red phone (rings), Ezra knocks on the owner's door (two knocks), and a time set for today comes (a bell).
 // The lift's bell, the sad trombone and the chime for a new thing that waits for the owner are above and below.
-const pxSfxLast = {};
+const pxSfxLast = {}, PX_SFX_GAP = { sit: 20000, whoosh: 1500 };
 function pxNoise(d) { const n = Math.ceil(audio.sampleRate * d), b = audio.createBuffer(1, n, audio.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1; const s = audio.createBufferSource(); s.buffer = b; return s; }
 function pxTone(hz, at, d, v, type = 'sine') { const o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.value = hz; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + .008); g.gain.exponentialRampToValueAtTime(0.0001, at + d); o.connect(g).connect(pxDest || audio.destination); o.start(at); o.stop(at + d + .02); }
 function pxBurst(at, d, v, type, hz, q = 1) { const s = pxNoise(d + .02), f = audio.createBiquadFilter(), g = audio.createGain(); f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + .004); g.gain.exponentialRampToValueAtTime(0.0001, at + d); s.connect(f).connect(g).connect(pxDest || audio.destination); s.start(at); s.stop(at + d + .02); return f; }
 function pxSfx(name) {
   if (!soundOn() || !audio || audio.state !== 'running' || document.hidden) return;
-  const ms = performance.now(); if (pxSfxLast[name] && ms - pxSfxLast[name] < 400) return; pxSfxLast[name] = ms;
+  // The bench at most once in 20 s (29/11: "למה זה חוזר?"): a worker that waits for the owner goes back to it after every turn.
+  const ms = performance.now(); if (pxSfxLast[name] && ms - pxSfxLast[name] < (PX_SFX_GAP[name] || 400)) return; pxSfxLast[name] = ms;
   const t = audio.currentTime + .02;
   pxDest = pxOut(name);
   try { pxSfxMake(name, t); } finally { pxDest = null; }
@@ -3159,8 +3258,16 @@ function pxSfx(name) {
 function pxSfxMake(name, t) {
   if (name === 'type') for (let i = 0; i < 7; i++) pxBurst(t + i * .075 + (i % 3) * .012, .06, .09, 'bandpass', 2800 + (i % 2) * 600, 2);
   else if (name === 'cup') { pxTone(2093, t, .35, .06); pxTone(2637, t + .01, .3, .04); pxTone(2349, t + .16, .25, .045); }
-  else if (name === 'sit') { pxTone(140, t, .14, .12); pxBurst(t, .06, .04, 'lowpass', 500); }
-  else if (name === 'whoosh') { const f = pxBurst(t, .38, .07, 'bandpass', 700, 1.2); f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(2600, t + .3); }
+  // The bench: a soft cushion, its rise slow (the owner, 29/11: "נשמע כמו אקדח וזה מלחיץ"; it was a 140 Hz thump with a sharp start).
+  else if (name === 'sit') { const s = pxNoise(.32), f = audio.createBiquadFilter(), g = audio.createGain(); f.type = 'lowpass'; f.frequency.value = 380;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(.05, t + .07); g.gain.exponentialRampToValueAtTime(0.0001, t + .3);
+    s.connect(f).connect(g).connect(pxDest || audio.destination); s.start(t); s.stop(t + .32); }
+  // A binder flies: a soft swish of air (the owner, 29/11: "בסיום עבודה שקלסרים עפים יש בום"; it was a loud noise burst from 700 Hz
+  // with a sharp start). Now it rises slowly, high and narrow, and much quieter.
+  else if (name === 'whoosh') { const s = pxNoise(.45), f = audio.createBiquadFilter(), g = audio.createGain(); f.type = 'bandpass'; f.Q.value = 2.2;
+    f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(3200, t + .35);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(.05, t + .16); g.gain.exponentialRampToValueAtTime(0.0001, t + .42);
+    s.connect(f).connect(g).connect(pxDest || audio.destination); s.start(t); s.stop(t + .45); }
   else if (name === 'done') [784, 988, 1319].forEach((hz, i) => pxTone(hz, t + i * .09, .22, .09));
   else if (name === 'mail') for (let i = 0; i < 5; i++) pxBurst(t + i * .045, .035, .05, 'highpass', 2500);
   else if (name === 'ring') { for (const at of [0, .6]) for (let k = 0; k < 8; k++) { pxTone(440, t + at + k * .05, .03, .035); pxTone(480, t + at + k * .05, .03, .035); } }
@@ -3170,7 +3277,7 @@ function pxSfxMake(name, t) {
 }
 // Louder (the owner, 17/11: "שמעתי מקלדת - חלש - אפשר שיהיה הרבה יותר חזק?", "כל הצלילים"). Every sound has its own gain, from a measure of
 // each one (all near -16 dBFS, a peak of 0.8 at most), and all go through one limiter on the way out, so several at once do not break.
-const PX_GAIN = { type: 12, whoosh: 28, ring: 22, mail: 10, tack: 12, cup: 4.8, done: 4.5, knock: 4.3, sit: 4.1, bell: 2.3, trombone: 2, chime: 1.5, ding: 1.6 };
+const PX_GAIN = { type: 12, whoosh: 9, ring: 22, mail: 10, tack: 12, cup: 4.8, done: 4.5, knock: 4.3, sit: 3, bell: 2.3, trombone: 2, chime: 1.5, ding: 1.6 };
 let pxBus = null, pxDest = null;
 function pxOut(name) {
   if (!pxBus || pxBus.context !== audio) {
@@ -3270,11 +3377,25 @@ async function useRoot(h) {
 }
 
 async function pick() {
-  if (root && (await root.requestPermission({ mode: 'read' })) === 'granted') {
-    try { await readJson(root, ...EZRA, 'projects.json'); return go(); } catch (e) { root = null; }
+  const line = document.querySelector('.start .err'); if (line) line.textContent = '';
+  if (root) {
+    try {
+      if ((await root.requestPermission({ mode: 'read' })) === 'granted') {
+        try { await readJson(root, ...EZRA, 'projects.json'); return go(); } catch (e) { root = null; }
+      }
+    } catch (e) { console.warn('board pick: requestPermission', e.name, e.message); root = null; }
   }
-  try { await useRoot(await window.showDirectoryPicker({ id: ['ezra-board-ezra', 'ezra-board-sys'][picked.length] || 'ezra-board-' + picked.length, mode: 'read' })); }
-  catch (e) { if (e.name !== 'AbortError') showStart('לא הצלחתי לפתוח את התיקייה: ' + (e.message || e.name)); }
+  // No "id" (the folder the window opened in last time): on one computer, 24/11, Chrome failed with it at once, with AbortError and no window.
+  // Every click ends with a line (24/11, round 3): waiting while the window is open, then what happened. An AbortError in under
+  // half a second is a window that did not open; a later one is a window closed without a folder.
+  if (line) line.textContent = 'מחכה לחלון הבחירה. לא רואים אותו? Alt+Tab.';
+  const t0 = Date.now();
+  try { await useRoot(await window.showDirectoryPicker({ mode: 'read' })); }
+  catch (e) {
+    const ms = Date.now() - t0; console.warn('board pick:', e.name, e.message, ms + ' ms');
+    if (e.name !== 'AbortError') showStart('לא הצלחתי לפתוח את התיקייה: ' + (e.message || e.name));
+    else showStart(ms < 500 ? 'כרום לא פתח את חלון הבחירה.' : 'חלון הבחירה נסגר בלי תיקייה.');
+  }
 }
 
 $('refresh').onclick = refresh;

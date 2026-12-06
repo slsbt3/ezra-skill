@@ -9,6 +9,9 @@
 //                      Ezra's own session id goes in "ignore".
 //  hooks\state\        log-YYYY-MM-DD.jsonl (start/stop per worker, for the punch clock), seen-<id>.json, turn-<session>.json,
 //                      learned.json (sessions matched by the status.json they wrote), unknown\<session>.json (sessions to map), errors.log
+//  Mail between workers (9.06): a worker's waiting mail (scripts\mail.js, <the Ezra folder>\mail\<id>\) is handed over at the start
+//  of its turn, or by holding the end of its turn once; then it moves to read\. A session the hook does not know is told once how
+//  to register itself (scripts\register.js).
 // Where things are: the Ezra folder is the folder above this script, and the base folder ("folder" in projects.json is relative
 // to it) is two folders above the Ezra folder, as with the board's CONFIG (roots ['Projects'], ezra ['Projects', 'Ezra']).
 // Another layout: hooks\hook-config.json { "root": "D:/", "ezraDir": "D:/Projects/Ezra", "owner": "<the owner's name>" }.
@@ -35,6 +38,13 @@ const log = (id, ev, sid) => fs.appendFileSync(path.join(STATE, 'log-' + today()
 
 function projects() { const p = readJson(path.join(EZRA, 'projects.json')); return Array.isArray(p) ? p : (p.projects || []); }
 const statusFile = proj => path.join(ROOT, ...String(proj.folder).split(/[\\/]/), 'status.json');
+
+// The mail module; a missing or broken one never stops the hook.
+function mailTake(id, sid, how) {
+  try { const M = require(path.join(__dirname, '..', 'scripts', 'mail.js')); const got = M.take(id, sid, how); return got.length ? M.render(id, got) : ''; }
+  catch (e) { logErr(e); return ''; }
+}
+const fwd = p => String(p).split(BS).join('/');
 
 // Which worker is this session? Ezra and ignored sessions are 'ezra'; an unknown session is null.
 function whoIs(sid, cwd) {
@@ -130,8 +140,13 @@ function main(input) {
   if (mode === 'start') {
     if (!id) { // remember it, so Ezra can map it; say nothing to a session that is not a worker
       const u = path.join(STATE, 'unknown', sid + '.json');
-      if (!fs.existsSync(u)) writeJson(u, { session: sid, cwd, transcript: input.transcript_path || '', first: isoNow() });
-      return null;
+      if (fs.existsSync(u)) return null;
+      writeJson(u, { session: sid, cwd, transcript: input.transcript_path || '', first: isoNow() });
+      // Once per session: how a worker registers itself. A session that is not a worker ignores it.
+      return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext:
+        `hook של עזרא: השיחה הזאת (${sid}) לא רשומה אצל עזרא. אם אתה עובד של עזרא (יש לך שורה ב־${path.join(EZRA, 'projects.json')} וכרטיס status.json), תירשם עכשיו: קודם get_session עם "self" (בשביל הכתובת local_…, השם והקישור), ואז פקודה אחת:\n`
+        + `node ${fwd(path.join(EZRA, 'scripts', 'register.js'))} <המזהה שלך מ־projects.json> --session ${sid} --address <local_…> --title "<שם השיחה>" --cwd "${cwd}" --link <הקישור> --rc <on|off>\n`
+        + `בשיחה במחשב אחר, Remote Control צריך להיות דלוק. אם אתה לא עובד של עזרא, תתעלם מזה. ההודעה הזאת לא תחזור.` } };
     }
     const proj = projects().find(p => p.id === id); if (!proj) return null;
     const f = statusFile(proj), s = readJson(f), now = isoNow();
@@ -152,8 +167,10 @@ function main(input) {
     const skillNote = !ver ? '' : (!s.skill || older(s.skill, ver))
       ? ` הסקיל עודכן: בכרטיס שלך ${s.skill ? 'כתוב ' + s.skill : 'אין גרסת סקיל'}, והגרסה האחרונה היא ${ver}. תקרא שוב את ${path.join(sdir, 'SKILL.md')}${chl}, ואז תכתוב בכרטיס "skill": "${ver}".`
       : ` סקיל ${ver}.`;
+    const mail = mailTake(id, sid, 'start');
     return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext:
-      `hook של עזרא: הכרטיס שלך (${id}) סומן "עובד" ב־${now.slice(11, 16)}. במהלך התור ובסופו, תכתוב בו בעצמך את now ואת המצב האמיתי (עובד / ${WAIT} / ממתין / הסתיים), עם updatedAt מהשעון. הכרטיס הוא הדיווח: הודעה לעזרא רק כשיש לו מה לעשות (בקשה לעובד אחר, קובץ משותף, תקלה, דבר דחוף, "מוכן לאתחול").${skillNote}` } };
+      `hook של עזרא: הכרטיס שלך (${id}) סומן "עובד" ב־${now.slice(11, 16)}. במהלך התור ובסופו, תכתוב בו בעצמך את now ואת המצב האמיתי (עובד / ${WAIT} / ממתין / הסתיים), עם updatedAt מהשעון. הכרטיס הוא הדיווח: הודעה לעזרא רק כשיש לו מה לעשות (בקשה לעובד אחר, קובץ משותף, תקלה, דבר דחוף, "מוכן לאתחול"). בקשה לעובד אחר אפשר לשלוח ישר בדואר: node ${fwd(path.join(EZRA, 'scripts', 'mail.js'))} send --from ${id} --to <id> "<text>".${skillNote}`
+      + (mail ? '\n' + mail : '') } };
   }
   if (mode === 'stop') {
     if (!id) { id = learn(sid, input.transcript_path); if (!id) return null; }
@@ -161,8 +178,11 @@ function main(input) {
     const f = statusFile(proj), tf = path.join(STATE, 'turn-' + sid + '.json');
     let turn = null; try { turn = readJson(tf); } catch (e) { /* the turn started before the hook knew this session */ }
     const touched = !turn || fs.statSync(f).mtimeMs > turn.mtime + 1;
-    if (!touched && !input.stop_hook_active) {
-      return { decision: 'block', reason: `hook של עזרא: לא עדכנת את status.json שלך (${id}) בתור הזה. לפני שאתה מסיים: now במשפט, והמצב האמיתי (עובד / ${WAIT} עם waitingForGuy ופריט guy / ממתין / הסתיים), עם updatedAt מהשעון.` };
+    if (!input.stop_hook_active) {
+      // Mail that came during the turn: the end of the turn is held once, with the mail. Never twice in a row.
+      const mail = mailTake(id, sid, 'stop');
+      const card = touched ? '' : `hook של עזרא: לא עדכנת את status.json שלך (${id}) בתור הזה. לפני שאתה מסיים: now במשפט, והמצב האמיתי (עובד / ${WAIT} עם waitingForGuy ופריט guy / ממתין / הסתיים), עם updatedAt מהשעון.`;
+      if (card || mail) return { decision: 'block', reason: [card, mail].filter(Boolean).join('\n') };
     }
     // At the end too, so what the worker wrote during the turn does not stay wrong until the next one.
     try { const s = readJson(f); if (fromSession(s, input.transcript_path)) writeJson(f, s); } catch (e) { logErr(e); }

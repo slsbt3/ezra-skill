@@ -34,6 +34,7 @@ git clone https://github.com/slsbt3/ezra-skill.git $HOME/.claude/skills/ezra
 - `local.example.md`: תבנית לקובץ הפרטים של ההתקנה.
 - `board/board.html`: הלוח, כולל תצוגת המשרד. ‏`board/projects.example.json`: דוגמה לרשימת העובדים.
 - `hooks/ezra-hook.js`: ה־hook שמסמן עובד "עובד" ומזכיר לו לעדכן את הכרטיס.
+- `scripts/`: הכלים של העובדים: `mail.js` (דואר ישיר בין עובדים), `register.js` (עובד נרשם לבד) ו־`seat.js` (מקום קבוע במשרד).
 
 ## עדכון
 אומרים לעזרא: "תעדכן את הסקיל". או ביד:
