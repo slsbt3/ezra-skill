@@ -862,6 +862,60 @@ function pxLoopPos(L, T) {
   const g = ph < .62 ? 0 : ph < .74 ? (ph - .62) / .12 : ph < .84 ? 1 : ph < .96 ? 1 - (ph - .84) / .12 : 0;
   return { x: +(L.sx + (L.tx - L.sx) * g).toFixed(1), y: +(L.y + (L.ty - L.y) * g).toFixed(1) };
 }
+// The shortest way along lanes (the office's aisles and corridors; the owner, 6/12: "עובדים יכולים ללכת בין השולחנות ולמצוא דרך
+// קצרה בין שתי נקודות?"). H are horizontal lanes [y, x0, x1], V vertical ones [x, y0, y1]; A and B are { x, y }. A point that is
+// not on a lane joins them where join(P) says (points on lanes, reached in a straight line). A turn costs `turn` pixels more, so
+// of two ways of the same length the one with fewer turns wins, and nobody zigzags. Returns the corners of the walk, A first and
+// B last; null when A or B cannot reach a lane, or B cannot be reached from A.
+function pxLaneRoute(H, V, A, B, join, turn = 6) {
+  const E = .6, r1 = v => Math.round(v * 10) / 10, key = p => r1(p.x) + ',' + r1(p.y);
+  const onH = (h, p) => Math.abs(p.y - h[0]) < E && p.x > h[1] - E && p.x < h[2] + E;
+  const onV = (v, p) => Math.abs(p.x - v[0]) < E && p.y > v[1] - E && p.y < v[2] + E;
+  const onLane = p => H.some(h => onH(h, p)) || V.some(v => onV(v, p));
+  const pts = [], links = [];
+  for (const h of H) { pts.push({ x: h[1], y: h[0] }, { x: h[2], y: h[0] }); for (const v of V) { const p = { x: v[0], y: h[0] }; if (onH(h, p) && onV(v, p)) pts.push(p); } }
+  for (const v of V) pts.push({ x: v[0], y: v[1] }, { x: v[0], y: v[2] });
+  for (const P of [A, B]) {
+    if (onLane(P)) { pts.push(P); continue; }
+    const js = (join(P) || []).filter(onLane);
+    if (!js.length) return null;
+    pts.push(P, ...js); for (const J of js) links.push([P, J]);
+  }
+  const nodes = new Map();
+  for (const p of pts) { const k = key(p); if (!nodes.has(k)) nodes.set(k, { x: r1(p.x), y: r1(p.y), e: [] }); }
+  const link = (p, q, dir) => { const a = nodes.get(key(p)), b = nodes.get(key(q)); if (a === b) return;
+    const d = Math.hypot(a.x - b.x, a.y - b.y); a.e.push({ n: b, d, dir }); b.e.push({ n: a, d, dir }); };
+  const all = [...nodes.values()];
+  for (const h of H) { const on = all.filter(p => onH(h, p)).sort((a, b) => a.x - b.x); for (let i = 1; i < on.length; i++) link(on[i - 1], on[i], 'h'); }
+  for (const v of V) { const on = all.filter(p => onV(v, p)).sort((a, b) => a.y - b.y); for (let i = 1; i < on.length; i++) link(on[i - 1], on[i], 'v'); }
+  for (const [P, J] of links) link(P, J, Math.abs(J.x - P.x) >= Math.abs(J.y - P.y) ? 'h' : 'v');
+  // Dijkstra over (node, the direction it was reached in), so a turn can cost more.
+  const start = nodes.get(key(A)), goal = nodes.get(key(B)), best = new Map(), prev = new Map(), done = new Set();
+  const sk = (n, dir) => n.x + ',' + n.y + '|' + dir;
+  best.set(sk(start, ''), { n: start, dir: '', c: 0 });
+  for (;;) {
+    let cur = null;
+    for (const [k, st] of best) if (!done.has(k) && (!cur || st.c < cur.st.c)) cur = { k, st };
+    if (!cur) return null;
+    done.add(cur.k);
+    if (cur.st.n === goal) { const out = []; for (let k = cur.k; k; k = prev.get(k)) out.unshift(best.get(k).n); return pxCorners(out.map(n => ({ x: n.x, y: n.y }))); }
+    for (const e of cur.st.n.e) { const k = sk(e.n, e.dir), c = cur.st.c + e.d + (cur.st.dir && cur.st.dir !== e.dir ? turn : 0);
+      if (!done.has(k) && (!best.has(k) || c < best.get(k).c)) { best.set(k, { n: e.n, dir: e.dir, c }); prev.set(k, cur.k); } }
+  }
+}
+// The corners of a walk: no point twice in a row, and no point in the middle of a straight leg.
+function pxCorners(P) {
+  const out = [];
+  for (const p of P) {
+    const b = out[out.length - 1], a = out[out.length - 2];
+    if (b && b.x === p.x && b.y === p.y) continue;
+    if (a && ((a.x === b.x && b.x === p.x) || (a.y === b.y && b.y === p.y))) out.pop();
+    out.push(p);
+  }
+  return out;
+}
+// The office's lanes at the last drawing (for checks).
+let pxLanesSeen = null;
 // A walk along straight lines (behind the desk, down the aisle, then along the corner), about 24 pixels a second.
 function pxWalk(kind, pts, T, minD = 2.5) {
   let len = 0;
@@ -2453,8 +2507,36 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
   // the aisle right under the lift; from a desk down its aisle; from the coffee corner up; and along the corridor above the coffee
   // corner. The lift is at the top of that aisle.
   const HX = 177 + RX, HY = 91;
+  // The lanes of the office, and the shortest way along them (the owner, 6/12: "עובדים יכולים ללכת בין השולחנות ולמצוא דרך קצרה בין
+  // שתי נקודות? גם עזרא (הקוף)", then "כן לבנות"). Walks used to go down the aisle to the corridor above the coffee corner and along
+  // it, always; now everyone, Ezra too, takes the shortest way along these lanes (pxLaneRoute):
+  // - every desk column's aisle (right of its desks), from the first row down to the corridor; the rightmost one (AX0) from the lift;
+  // - between every two rows of desks: behind the chairs of the lower row, under the name tags of the upper one, out to HUBX;
+  // - the corridor above the coffee corner (K - 4), the whole width;
+  // - HUBX, the strip right of the desks, from Ezra's height down to the corridor; and the row in front of the lift (LIFTO).
+  // A point off the lanes joins them in a straight line: a point up to 3 pixels from an aisle from that aisle; a point on the right
+  // side (Ezra's place, the bench) from AX0 or HUBX at its own height; a spot in the coffee corner from the corridor above it; a point
+  // by the lift from the row in front of it. Anything else, and the fixed desk, keeps its old way.
+  const LANES = { H: [[K - 4, 0, W], [LIFTO, AX0, LIFTX + 9]], V: [[HUBX, 86, K - 4]] };
+  for (let r = 0; r + 1 < ROWS; r++) LANES.H.push([86 + r * 52, 41, HUBX]);
+  for (let c = 0; c < COLS; c++) LANES.V.push([8 + (COLS - 1 - c) * 54 + 33, c ? 54 : LIFTO, K - 4]);
+  pxLanesSeen = LANES;
+  const laneJoin = P => {
+    const near = LANES.V.filter(v => Math.abs(P.x - v[0]) <= 3 && P.y >= v[1] && P.y <= v[2]).map(v => ({ x: v[0], y: P.y }));
+    if (near.length) return near;
+    if (P.x >= RX + 140) return [[AX0, LIFTO, K - 4], [HUBX, 86, K - 4]].filter(v => P.x > v[0] && P.y >= v[1] && P.y <= v[2]).map(v => ({ x: v[0], y: P.y }));
+    if (P.y >= K - 14 && P.x >= 0 && P.x <= W) return [{ x: P.x, y: K - 4 }];
+    if (P.y < 50 && P.x >= AX0 && P.x <= LIFTX + 9) return [{ x: P.x, y: LIFTO }];
+    return null;
+  };
+  const route = (A, B) => pxLaneRoute(LANES.H, LANES.V, A, B, laneJoin);
+  const R2 = (A, B) => { const v = route(A, B); return v && v.map(p => [p.x, p.y]); };
+  // A walk: head, the shortest way from A to B, tail; old() when the lanes cannot take it, or for the fixed desk (fx).
+  const way = (fx, head, A, B, tail, old) => { const v = !fx && R2(A, B); return v ? (head ? [head] : []).concat(v, tail ? [tail] : []) : old(); };
   const ezExit = P => P.x >= RX + 140 ? [{ x: AX0, y: P.y }, { x: AX0, y: YC }] : [{ x: P.x, y: YC }];
   const ezRoute = (A, B) => {
+    const lr = route(A, B);
+    if (lr) return lr;
     const ea = ezExit(A), eb = ezExit(B);
     const pts = ea[0].x === B.x && B.y < YC ? [A, { x: B.x, y: A.y }, B]
       : eb[0].x === A.x && A.y < YC ? [A, { x: A.x, y: B.y }, B]
@@ -2537,7 +2619,7 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
     pts.push([tB, ...c]); go(tB, 359, [c, cl, low, up]); pts.push([CAFE_D, ...sit]);
     return { pts, dur: CAFE_D, b: -CAFE_OFF(j), sx: sit[0], y: sit[1], role: 'cafe', key: 'c' + j, t: { tC, tL, tQ, up2, tC2, tB } }; };
   for (const r of workers) {
-    const id = r.p.id, st = pxState(r), d = desk[id], was = pxWhere[id];
+    const id = r.p.id, st = pxState(r), d = desk[id], was = pxWhere[id], fx = r === fixedR;
     // Bina doing her nails sits in her chair at the desk: for the walks that is the desk.
     const now = id === nailsId ? 'nails' : st === 'work' || st === 'workwait' ? 'desk' : inB.has(id) && pxSeatOf[id] < MAXB ? 'bench' : inL.has(id) && (id === staId || bMates.has(id) || pxSpotOf[id] < CAFE + CAFE_ST) ? 'lounge' : 'other';
     const wasAt = was && (was.at === 'nails' ? 'desk' : was.at), nowAt = now === 'nails' ? 'desk' : now, toDesk = now === 'nails' ? 'nails' : 'in';
@@ -2556,30 +2638,34 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
       // its desk will be. It puts the box on the floor, the box opens into its desk, and only then does it go where it belongs now:
       // its chair, the coffee corner or the bench. Ezra walks back to what he does.
       const sd = standAt(d), hasEz = !!ezra, tE = hasEz ? escGo(LW) : 0, T0 = +Math.max(T + 1 + pxLiftQ++ * 3.5, tE + .3).toFixed(2);
-      const carry = pxWalk('box', [[LIFTX, LIFTY], [LIFTX, LIFTO], [AX0, LIFTO], [AX0, K - 4], [d.ax, K - 4], [d.ax, d.y]].concat(sd.left ? [[sd.x, sd.y]] : []), T0);
+      const inR = !sd.left && R2({ x: LIFTX, y: LIFTO }, { x: d.ax, y: d.y });
+      const carry = pxWalk('box', inR ? [[LIFTX, LIFTY]].concat(inR) : [[LIFTX, LIFTY], [LIFTX, LIFTO], [AX0, LIFTO], [AX0, K - 4], [d.ax, K - 4], [d.ax, d.y]].concat(sd.left ? [[sd.x, sd.y]] : []), T0);
       const tDrop = +(carry.t1 + .3).toFixed(2), tOpen = +(tDrop + .5).toFixed(2), tDesk = +(tOpen + 1.5).toFixed(2);
       pxBox[id] = { carry, sd, tDrop, tOpen, tDesk, door: +(carry.t0 - .6).toFixed(2) };
       if (hasEz) {
         // He walks right behind, on the same lanes, and stops a step behind the worker (below it in its aisle; at the fixed desk, on its left).
         const v = carry.d ? plen(carry.pts.map(p => ({ x: p[0], y: p[1] }))) / carry.d : 30;
-        const E = [LW, { x: AX0, y: LW.y }, { x: AX0, y: K - 4 }].concat(sd.left ? [{ x: sd.x - 13, y: K - 4 }, { x: sd.x - 13, y: sd.y + 4 }] : [{ x: d.ax, y: K - 4 }, { x: d.ax, y: d.y + 18 }]);
+        // On the shortest way he stops a step behind it in its aisle: below it when it came up the aisle, above it when it came down.
+        const inUp = inR && inR.length > 1 && inR[inR.length - 2][1] > d.y;
+        const E = inR ? [LW, { x: AX0, y: LW.y }].concat(inR.slice(2, -1).map(p => ({ x: p[0], y: p[1] })), [{ x: d.ax, y: d.y + (inUp ? 18 : -18) }])
+          : [LW, { x: AX0, y: LW.y }, { x: AX0, y: K - 4 }].concat(sd.left ? [{ x: sd.x - 13, y: K - 4 }, { x: sd.x - 13, y: sd.y + 4 }] : [{ x: d.ax, y: K - 4 }, { x: d.ax, y: d.y + 18 }]);
         escWith(E, carry.t0 + 1, v); escWait(tDesk + .3); }
       const fromSt = rest => [[sd.x, sd.y]].concat(sd.left ? [[d.ax, d.y]] : [], rest);
-      if (now === 'lounge') toLounge(p => fromSt([[d.ax, K - 4], [p.x, K - 4], [p.x, p.y]]), tDesk);
-      else if (now === 'bench') pxMoves[id] = pxWalk('bench', fromSt(deskToBench(d, Bw).slice(2)), tDesk);
+      if (now === 'lounge') toLounge(p => way(sd.left, null, sd, p, null, () => fromSt([[d.ax, K - 4], [p.x, K - 4], [p.x, p.y]])), tDesk);
+      else if (now === 'bench') pxMoves[id] = pxWalk('bench', way(sd.left, null, sd, Bw, null, () => fromSt(deskToBench(d, Bw).slice(2))), tDesk);
       else pxMoves[id] = pxWalk(toDesk, [[sd.x, sd.y], [d.x, d.y]], tDesk, 1.2);
       pxLater(pxDing, pxBox[id].door);
       pxLater(() => pxSfx('whoosh'), tOpen + .5);
-    } else if (was && wasAt === 'desk' && now === 'lounge') toLounge(p => [[d.x, d.y], [d.ax, d.y], [d.ax, K - 4], [p.x, K - 4], [p.x, p.y]]);
+    } else if (was && wasAt === 'desk' && now === 'lounge') toLounge(p => way(fx, [d.x, d.y], { x: d.ax, y: d.y }, p, null, () => [[d.x, d.y], [d.ax, d.y], [d.ax, K - 4], [p.x, K - 4], [p.x, p.y]]));
     else if (was && was.at === 'lounge' && nowAt === 'desk' && was.loop) {
       const p0 = pxLoopPos(was.loop, T);
-      pxMoves[id] = pxWalk(toDesk, [[p0.x, p0.y], [p0.x, K - 4], [d.ax, K - 4], [d.ax, d.y], [d.x, d.y]], T);
-    } else if (was && wasAt === 'desk' && now === 'bench') pxMoves[id] = pxWalk('bench', deskToBench(d, Bw), T);
-    else if (was && was.at === 'bench' && nowAt === 'desk' && P) pxMoves[id] = pxWalk(toDesk, deskToBench(d, P).reverse(), T);
+      pxMoves[id] = pxWalk(toDesk, way(fx, null, p0, { x: d.ax, y: d.y }, [d.x, d.y], () => [[p0.x, p0.y], [p0.x, K - 4], [d.ax, K - 4], [d.ax, d.y], [d.x, d.y]]), T);
+    } else if (was && wasAt === 'desk' && now === 'bench') pxMoves[id] = pxWalk('bench', way(fx, [d.x, d.y], { x: d.ax, y: d.y }, Bw, null, () => deskToBench(d, Bw)), T);
+    else if (was && was.at === 'bench' && nowAt === 'desk' && P) pxMoves[id] = pxWalk(toDesk, way(fx, null, P, { x: d.ax, y: d.y }, [d.x, d.y], () => deskToBench(d, P).reverse()), T);
     else if (was && was.at === 'lounge' && now === 'bench' && was.loop) {
       const p0 = pxLoopPos(was.loop, T);
-      pxMoves[id] = pxWalk('bench', [[p0.x, p0.y], [p0.x, K - 4], [HUBX, K - 4], [HUBX, Bw.y], [Bw.x, Bw.y]], T);
-    } else if (was && was.at === 'bench' && now === 'lounge' && P) toLounge(p => [[P.x, P.y], [HUBX, P.y], [HUBX, K - 4], [p.x, K - 4], [p.x, p.y]]);
+      pxMoves[id] = pxWalk('bench', way(false, null, p0, Bw, null, () => [[p0.x, p0.y], [p0.x, K - 4], [HUBX, K - 4], [HUBX, Bw.y], [Bw.x, Bw.y]]), T);
+    } else if (was && was.at === 'bench' && now === 'lounge' && P) toLounge(p => way(false, null, P, p, null, () => [[P.x, P.y], [HUBX, P.y], [HUBX, K - 4], [p.x, K - 4], [p.x, p.y]]));
     // Someone who walks in to a standing spot starts its loop when the walk ends, standing still first.
     if (standing && pxMoves[id] && pxMoves[id].kind === 'bench' && was && was.at !== 'bench') pxSince[id] = pxMoves[id].t1;
     if (now !== 'lounge' && !standing) delete pxSince[id];
@@ -2607,17 +2693,20 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
       // beside it; a sad trombone, and the desk folds back into its box; the worker picks the box up and walks to the lift with Ezra,
       // and the lift takes it away. Ezra waits until the doors close, and walks back to what he does.
       const gd = deskAt(g.row), dk = { x: gd.dx + 6, y: gd.dy - 16, ax: gd.ax }, sd = standAt(dk), w = pxWhere[id], hasEz = !!ezra;
-      const EZ = sd.left ? { x: sd.x - 13, y: sd.y + 4 } : { x: dk.ax, y: dk.y + 18 }, tE = hasEz ? escGo(EZ, T + .05) : T + .6;
+      // To the lift by the shortest way; Ezra goes a step ahead of it in its aisle (above it when the way goes up the aisle).
+      const outR = !sd.left && R2(sd, { x: LIFTX, y: LIFTO }), outUp = !!outR && outR.length > 1 && outR[1][1] < sd.y;
+      const EZ = sd.left ? { x: sd.x - 13, y: sd.y + 4 } : { x: dk.ax, y: dk.y + (outUp ? -18 : 18) }, tE = hasEz ? escGo(EZ, T + .05) : T + .6;
       const fromSt = rest => [[sd.x, sd.y]].concat(sd.left ? [[dk.ax, dk.y]] : [], rest);
       let w1 = null, sat = '';
-      if (w && w.at === 'lounge' && w.loop) { const p0 = pxLoopPos(w.loop, T); w1 = pxWalk('leave', fromSt([[dk.ax, K - 4], [p0.x, K - 4], [p0.x, p0.y]]).reverse(), T); }
-      else if (w && w.at === 'bench' && w.pos) { const P0 = abs(w.loop ? pxLoopPos(w.loop, T) : w.pos); w1 = pxWalk('leave', fromSt(deskToBench(dk, P0).slice(2)).reverse(), T); }
+      if (w && w.at === 'lounge' && w.loop) { const p0 = pxLoopPos(w.loop, T); w1 = pxWalk('leave', way(sd.left, null, p0, sd, null, () => fromSt([[dk.ax, K - 4], [p0.x, K - 4], [p0.x, p0.y]]).reverse()), T); }
+      else if (w && w.at === 'bench' && w.pos) { const P0 = abs(w.loop ? pxLoopPos(w.loop, T) : w.pos); w1 = pxWalk('leave', way(sd.left, null, P0, sd, null, () => fromSt(deskToBench(dk, P0).slice(2)).reverse()), T); }
       else if (w && (w.at === 'desk' || w.at === 'nails')) { sat = w.at; w1 = pxWalk('leave', [[dk.x, dk.y], [sd.x, sd.y]], Math.max(T, tE - 1.5), 1.2); }
       const tFold = +(Math.max(tE, w1 ? w1.t1 : T + .6) + .5).toFixed(2), tShut = +(tFold + 1).toFixed(2), tPick = +(tShut + .9).toFixed(2);
-      const carry = pxWalk('leave', fromSt([[dk.ax, K - 4], [AX0, K - 4], [AX0, LIFTO], [LIFTX, LIFTO], [LIFTX, LIFTY]]), tPick - .3);
+      const carry = pxWalk('leave', outR ? outR.concat([[LIFTX, LIFTY]]) : fromSt([[dk.ax, K - 4], [AX0, K - 4], [AX0, LIFTO], [LIFTX, LIFTO], [LIFTX, LIFTY]]), tPick - .3);
       Object.assign(g, { gd, dk, sd, w1, sat, tFold, tShut, tPick, m: carry, door: +(carry.t1 - 1.2).toFixed(2) });
       if (hasEz) { const v = carry.d ? plen(carry.pts.map(p => ({ x: p[0], y: p[1] }))) / carry.d : 30;
-        const E = [EZ].concat(sd.left ? [{ x: EZ.x, y: K - 4 }] : [{ x: dk.ax, y: K - 4 }], [{ x: AX0, y: K - 4 }, { x: AX0, y: LW.y }, LW]);
+        const E = outR ? [EZ].concat(outR.slice(1, -2).map(p => ({ x: p[0], y: p[1] })), [{ x: AX0, y: LW.y }, LW])
+          : [EZ].concat(sd.left ? [{ x: EZ.x, y: K - 4 }] : [{ x: dk.ax, y: K - 4 }], [{ x: AX0, y: K - 4 }, { x: AX0, y: LW.y }, LW]);
         // Here he leads the way, a step ahead, and waits beside the lift until its doors close.
         escWith(E, tPick, v); escWait(carry.t1 + 1); }
       for (const o of [pxWhere, pxSpotOf, pxSeatOf, pxMoves, pxSince, pxLast]) delete o[id];
