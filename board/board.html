@@ -2520,10 +2520,14 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
   const LANES = { H: [[K - 4, 0, W], [LIFTO, AX0, LIFTX + 9]], V: [[HUBX, 86, K - 4]] };
   for (let r = 0; r + 1 < ROWS; r++) LANES.H.push([86 + r * 52, 41, HUBX]);
   for (let c = 0; c < COLS; c++) LANES.V.push([8 + (COLS - 1 - c) * 54 + 33, c ? 54 : LIFTO, K - 4]);
+  // In front of the bench chairs (the owner, 6/12: "כולל העובד שבכסא"): a walker passes the people sitting there in front of them,
+  // and steps up into its own chair from there.
+  LANES.H.push([BY + 10, HUBX, 202 + (SEATS - 1) * 12 + RX]);
   pxLanesSeen = LANES;
   const laneJoin = P => {
     const near = LANES.V.filter(v => Math.abs(P.x - v[0]) <= 3 && P.y >= v[1] && P.y <= v[2]).map(v => ({ x: v[0], y: P.y }));
     if (near.length) return near;
+    if (P.y === BY && P.x >= 202 + RX && P.x <= 202 + (SEATS - 1) * 12 + RX) return [{ x: P.x, y: BY + 10 }];
     if (P.x >= RX + 140) return [[AX0, LIFTO, K - 4], [HUBX, 86, K - 4]].filter(v => P.x > v[0] && P.y >= v[1] && P.y <= v[2]).map(v => ({ x: v[0], y: P.y }));
     if (P.y >= K - 14 && P.x >= 0 && P.x <= W) return [{ x: P.x, y: K - 4 }];
     if (P.y < 50 && P.x >= AX0 && P.x <= LIFTX + 9) return [{ x: P.x, y: LIFTO }];
@@ -2763,7 +2767,9 @@ function officeScene(workers, ezra, forGuy, sList, reqs, later, usage, events, a
     if (st === 'none') b += pxShowFrom(back2, `<text x="${dx + 13}" y="${dy - 1}" font-family="Heebo" font-size="6" font-weight="800" fill="#8C8C97" text-anchor="middle">?</text>`);
     if (nails) b += pxShowFrom(backN, pxNailsHands(dx, dy));
     const lbl = r.bad ? 'קובץ פגום' : nails ? (st === 'done' ? 'סיימה, עושה ציפורניים' : 'ממתינה, עושה ציפורניים') : (r.p.figure === 'bina' ? PX_LABEL_F : PX_LABEL)[st];
-    f += pxTag(dx + 15, dy + 19, r, lbl, PX_COLOR[st]);
+    // The name is painted by depth with the people, at its foot (the owner, 6/12: "למה הוא עובר מתחת לאלמנטים האלה"): someone who
+    // walks in front of it covers it. It never meets a desk, so the desks' holes in the clip do not cut it.
+    { const tg = pxTag(dx + 15, dy + 19, r, lbl, PX_COLOR[st]); ppl.push({ y: dy + 25, s: bx ? pxShowFrom(bx.tDesk, tg) : tg }); }
     // A click anywhere on the desk (the worker at it, the screen or the name) opens the worker's window; on a pile, the tasks on the
     // desk; on the folder, the documents. While the binder is open, the folder stands behind it, from its top up.
     f += `<g class="who" data-act="open:w:${esc(id)}"><title>${esc(pxTip(r) + '\nלחיצה: החלון של ' + r.p.name)}</title><rect x="${dx - ext}" y="${dy - 18}" width="${30 + ext}" height="45" fill="transparent"/></g>`;
